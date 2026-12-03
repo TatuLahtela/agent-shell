@@ -660,6 +660,15 @@ Only appears when a session is active."
   :type 'boolean
   :group 'agent-shell)
 
+(defcustom agent-shell-show-session-title nil
+  "Non-nil to display the session title in the header.
+
+When enabled, the session title (as reported by the agent, for example
+after renaming the session) is shown after the directory path in the
+header.  Only appears when the session has a title."
+  :type 'boolean
+  :group 'agent-shell)
+
 (defcustom agent-shell-show-welcome-message t
   "Non-nil to show welcome message."
   :type 'boolean
@@ -5547,6 +5556,12 @@ variable (see makunbound)"))
        :shell-buffer shell-buffer
        :event 'turn-complete
        :on-event #'agent-shell--refresh-session-title)
+      (agent-shell-subscribe-to
+       :shell-buffer shell-buffer
+       :event 'session-title-changed
+       :on-event (lambda (_event)
+                   (when agent-shell-show-session-title
+                     (agent-shell--update-header-and-mode-line))))
       ;; Subscribe to session selection events (needed regardless of focus).
       ;; Function strategies may prompt too.
       (when (or (eq agent-shell-session-strategy 'prompt)
@@ -6370,6 +6385,18 @@ frame metrics, ...) is not rebuilt on every beat.")
               ((not (string-empty-p session-id))))
     (propertize session-id 'font-lock-face 'agent-shell-session-id)))
 
+(defun agent-shell--session-title-indicator (state)
+  "Return a propertized session title from STATE, or nil if unavailable.
+Also nil when `agent-shell-show-session-title' is disabled.  Titles
+longer than 50 characters are truncated."
+  (when-let* ((agent-shell-show-session-title)
+              (title (map-nested-elt state '(:session :title)))
+              ((stringp title))
+              (title (string-trim title))
+              ((not (string-empty-p title))))
+    (propertize (truncate-string-to-width title 50 nil nil "…")
+                'font-lock-face 'agent-shell-session-title)))
+
 (defun agent-shell--face-foreground (face)
   "Return the foreground color for FACE, walking `:inherit' chains.
 FACE may be a face name symbol, an anonymous face plist (e.g. \\='(:foreground
@@ -6502,6 +6529,7 @@ defaulting to the frame width."
     (:mode-name . ,(agent-shell-get-mode-name state))
     (:more-config-option-count . ,(length (agent-shell--more-config-options state)))
     (:project-name . ,(agent-shell--project-name))
+    (:session-title . ,(agent-shell--session-title-indicator state))
     (:session-id . ,(agent-shell--session-id-indicator))
     (:width . ,(or width (frame-pixel-width)))
     (:font-height . ,(frame-char-height))
@@ -6712,6 +6740,9 @@ keeps entries fresh."
                                                                          map)))
                                 "")
                               (propertize (map-elt header-model :project-name) 'font-lock-face 'agent-shell-session-directory)
+                              (if (map-elt header-model :session-title)
+                                  (concat " ➤ " (map-elt header-model :session-title))
+                                "")
                               (if (map-elt header-model :session-id)
                                   (concat " ➤ " (map-elt header-model :session-id))
                                 "")
@@ -6875,6 +6906,18 @@ keeps entries fresh."
                                                             `((fill . ,(agent-shell--svg-fill-color 'agent-shell-session-directory))
                                                               ,@(when (map-elt header-model :position) '((dx . "8"))))
                                                             (map-elt header-model :project-name)))
+                                ;; Session title (optional)
+                                (when (map-elt header-model :session-title)
+                                  (dom-append-child text-node
+                                                    (dom-node 'tspan
+                                                              `((fill . ,(agent-shell--svg-fill-color 'default))
+                                                                (dx . "8"))
+                                                              "➤"))
+                                  (dom-append-child text-node
+                                                    (dom-node 'tspan
+                                                              `((fill . ,(agent-shell--svg-fill-color 'agent-shell-session-title))
+                                                                (dx . "8"))
+                                                              (substring-no-properties (map-elt header-model :session-title)))))
                                 ;; Session ID (optional)
                                 (when (map-elt header-model :session-id)
                                   ;; Separator arrow (default foreground)

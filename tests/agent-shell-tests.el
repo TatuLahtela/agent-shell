@@ -5458,6 +5458,23 @@ instead."
           (should (equal (substring-no-properties indicator)
                          "test-session-id")))))))
 
+(ert-deftest agent-shell--session-title-indicator-test ()
+  "Test `agent-shell--session-title-indicator'."
+  (let ((state '((:session . ((:title . "  My session  "))))))
+    (let ((agent-shell-show-session-title nil))
+      (should-not (agent-shell--session-title-indicator state)))
+    (let ((agent-shell-show-session-title t))
+      (should (equal (substring-no-properties
+                      (agent-shell--session-title-indicator state))
+                     "My session"))
+      (should-not (agent-shell--session-title-indicator
+                   '((:session . ((:title . nil))))))
+      (should-not (agent-shell--session-title-indicator
+                   '((:session . ((:title . "   "))))))
+      (let ((long-state `((:session . ((:title . ,(make-string 80 ?x)))))))
+        (should (equal (length (agent-shell--session-title-indicator long-state))
+                       50))))))
+
 (ert-deftest agent-shell--session-id-indicator-no-session-test ()
   "Test `agent-shell--session-id-indicator' returns nil without active session."
   (with-temp-buffer
@@ -5565,6 +5582,35 @@ instead."
         (let ((header (agent-shell--make-header agent-shell--state)))
           (should-not (string-match-p "test-session-id"
                                       (substring-no-properties header))))))))
+
+(ert-deftest agent-shell--make-header-text-includes-session-title-test ()
+  "Test `agent-shell--make-header' text mode includes session title."
+  (with-temp-buffer
+    (setq-local agent-shell--state
+                `((:agent-config . ((:buffer-name . "Claude Code")
+                                    (:icon-name . nil)))
+                  (:session . ((:id . "test-session-id")
+                               (:title . "my-renamed-session")
+                               (:model-id . nil)
+                               (:models . nil)
+                               (:mode-id . nil)
+                               (:modes . nil)))))
+    (cl-letf (((symbol-function 'agent-shell--state)
+               (lambda () agent-shell--state))
+              ((symbol-function 'agent-shell--context-usage-indicator)
+               (lambda () nil))
+              ((symbol-function 'agent-shell--busy-indicator-frame)
+               (lambda () nil)))
+      (let ((agent-shell-header-style 'text)
+            (agent-shell-show-session-title t))
+        (should (string-match-p "my-renamed-session"
+                                (substring-no-properties
+                                 (agent-shell--make-header agent-shell--state)))))
+      (let ((agent-shell-header-style 'text)
+            (agent-shell-show-session-title nil))
+        (should-not (string-match-p "my-renamed-session"
+                                    (substring-no-properties
+                                     (agent-shell--make-header agent-shell--state))))))))
 
 (ert-deftest agent-shell--make-header-graphical-status-fg-test ()
   "Test graphical header honors a propertized `:status' foreground."
